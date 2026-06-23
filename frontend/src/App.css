@@ -1,0 +1,393 @@
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Inter:wght@400;500&display=swap');
+
+:root {
+  --nvidia-green: #76b900;
+  --nvidia-green-glow: rgba(118, 185, 0, 0.6);
+  --cyan: #00b4d8;
+  --bg-dark: #050810;
+  --panel-bg: rgba(15, 20, 30, 0.8);
+  --panel-border: rgba(255, 255, 255, 0.1);
+  --text-main: #f0f4f8;
+  --text-muted: #8b9bb4;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: 'Outfit', sans-serif;
+  background-color: var(--bg-dark);
+  color: var(--text-main);
+  overflow: hidden;
+}
+
+.app-container {
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: radial-gradient(circle at center, #0a1128 0%, #050810 100%);
+}
+
+.glassmorphism {
+  background: var(--panel-bg);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--panel-border);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+}
+
+/* TIMELINE HEADER */
+.timeline-header {
+  --circle-size: 36px;
+  display: flex;
+  flex-direction: column;
+  padding: 1rem 2rem;
+  z-index: 100;
+  border-radius: 0 0 16px 16px;
+  border-top: none;
+  gap: 1rem;
+  transition: all 0.4s cubic-bezier(0.25, 0.8, 0.25, 1);
+  position: relative;
+}
+
+.timeline-header.collapsed {
+  --circle-size: 12px;
+  padding: 0.5rem 2rem;
+  gap: 0;
+}
+
+.timeline-branding {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: center;
+  transition: all 0.4s cubic-bezier(0.25, 0.8, 0.25, 1);
+  max-height: 50px;
+  opacity: 1;
+}
+
+.timeline-header.collapsed .timeline-branding {
+  max-height: 0;
+  opacity: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.timeline-branding h1 {
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: 2px;
+  background: linear-gradient(90deg, #fff, var(--text-muted));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.icon {
+  flex-shrink: 0;
+}
+
+.nvidia-green {
+  color: var(--nvidia-green);
+  filter: drop-shadow(0 0 8px var(--nvidia-green-glow));
+}
+
+.timeline-progress {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  max-width: 1400px;
+  margin: 0 auto;
+  position: relative;
+}
+
+.timeline-node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+  flex: 1;
+  cursor: pointer;
+  transition: all 0.4s cubic-bezier(0.25, 0.8, 0.25, 1);
+}
+
+.node-circle {
+  width: var(--circle-size);
+  height: var(--circle-size);
+  border-radius: 50%;
+  background: rgba(255,255,255,0.05);
+  border: 2px solid var(--panel-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  z-index: 2;
+  transition: all 0.4s cubic-bezier(0.25, 0.8, 0.25, 1);
+}
+
+.node-circle svg {
+  transition: transform 0.4s cubic-bezier(0.25, 0.8, 0.25, 1), opacity 0.4s cubic-bezier(0.25, 0.8, 0.25, 1);
+}
+
+.timeline-header.collapsed .node-circle svg {
+  transform: scale(0);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.node-label {
+  font-family: 'Inter', sans-serif;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  margin-top: 8px;
+  text-align: center;
+  max-width: 100px;
+  line-height: 1.2;
+  transition: all 0.4s cubic-bezier(0.25, 0.8, 0.25, 1);
+}
+
+.timeline-header.collapsed .node-label {
+  opacity: 0;
+  max-height: 0;
+  margin-top: 0;
+  overflow: hidden;
+  transform: translateY(-10px);
+  pointer-events: none;
+}
+
+.node-line {
+  position: absolute;
+  top: calc(var(--circle-size) / 2 - 1px);
+  left: calc(50% + var(--circle-size) / 2);
+  width: calc(100% - var(--circle-size));
+  height: 2px;
+  background: var(--panel-border);
+  z-index: 1;
+  transition: all 0.4s cubic-bezier(0.25, 0.8, 0.25, 1);
+}
+
+/* Timeline States */
+.timeline-node:hover .node-circle {
+  border-color: rgba(255,255,255,0.5);
+  color: #fff;
+}
+.timeline-node.completed .node-circle {
+  background: rgba(118, 185, 0, 0.2);
+  border-color: var(--nvidia-green);
+  color: var(--nvidia-green);
+}
+.timeline-node.completed .node-line {
+  background: var(--nvidia-green);
+  box-shadow: 0 0 8px var(--nvidia-green-glow);
+}
+.timeline-node.active .node-circle {
+  background: var(--nvidia-green);
+  border-color: #fff;
+  color: #000;
+  box-shadow: 0 0 15px var(--nvidia-green-glow);
+  transform: scale(1.15);
+}
+
+.timeline-header.collapsed .timeline-node.active .node-circle {
+  transform: scale(1.35);
+  box-shadow: 0 0 12px var(--nvidia-green-glow);
+}
+
+.timeline-node.active .node-label {
+  color: #fff;
+  font-weight: 600;
+}
+
+/* TOGGLE BUTTON */
+.timeline-toggle-btn {
+  position: absolute;
+  bottom: -12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 110;
+  transition: all 0.2s ease;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
+}
+
+.timeline-toggle-btn:hover {
+  color: #fff;
+  border-color: var(--nvidia-green);
+  background: rgba(15, 20, 30, 0.95);
+  box-shadow: 0 0 8px var(--nvidia-green-glow);
+}
+
+/* MAIN CONTENT */
+.main-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.module-container {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+/* WIZARD CONTROLS */
+.wizard-controls {
+  position: absolute;
+  bottom: 2rem;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  z-index: 50;
+  pointer-events: none;
+}
+
+.wizard-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  border-radius: 30px;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  color: var(--text-main);
+  font-family: 'Outfit', sans-serif;
+  font-weight: 600;
+  font-size: 1rem;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  pointer-events: auto;
+  transition: all 0.2s;
+}
+
+.wizard-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.wizard-btn:not(:disabled):hover {
+  background: rgba(255,255,255,0.1);
+  transform: translateY(-2px);
+}
+
+.wizard-btn.primary {
+  background: rgba(118, 185, 0, 0.2);
+  border-color: var(--nvidia-green);
+  color: #fff;
+}
+
+.wizard-btn.primary:not(:disabled):hover {
+  background: var(--nvidia-green);
+  color: #000;
+  box-shadow: 0 0 20px var(--nvidia-green-glow);
+}
+
+.wizard-step-info {
+  padding: 10px 24px;
+  border-radius: 30px;
+  pointer-events: auto;
+  font-size: 0.95rem;
+  font-family: 'Inter', sans-serif;
+  color: var(--text-muted);
+}
+.wizard-step-info strong {
+  color: #fff;
+  margin-left: 5px;
+}
+
+/* Common UI Elements for Modules */
+.floating-panel {
+  position: absolute;
+  background: var(--panel-bg);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--panel-border);
+  border-radius: 12px;
+  padding: 1.5rem;
+  pointer-events: auto;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+}
+
+.desc {
+  font-family: 'Inter', sans-serif;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.switch-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.switch-wrapper input { display: none; }
+
+.slider {
+  position: relative;
+  width: 50px;
+  height: 26px;
+  background-color: rgba(255, 255, 255, 0.1);
+  border-radius: 34px;
+  transition: 0.4s;
+  border: 1px solid var(--panel-border);
+}
+
+.slider:before {
+  position: absolute;
+  content: "";
+  height: 18px;
+  width: 18px;
+  left: 3px;
+  bottom: 3px;
+  background-color: white;
+  transition: 0.4s;
+  border-radius: 50%;
+  box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+}
+
+input:checked + .slider {
+  background-color: var(--nvidia-green);
+  border-color: var(--nvidia-green);
+  box-shadow: 0 0 15px var(--nvidia-green-glow);
+}
+
+input:checked + .slider:before {
+  transform: translateX(24px);
+}
+
+.label-text {
+  font-family: 'Inter', sans-serif;
+  font-weight: 500;
+  font-size: 0.95rem;
+  color: var(--text-main);
+  transition: color 0.3s;
+}
+
+input:checked ~ .label-text {
+  color: var(--nvidia-green);
+  text-shadow: 0 0 10px var(--nvidia-green-glow);
+}

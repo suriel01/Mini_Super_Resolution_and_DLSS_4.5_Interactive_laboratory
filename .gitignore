@@ -1,0 +1,23 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Frontend/Node
+frontend/node_modules/
+frontend/dist/
+frontend/dist-ssr/
+frontend/.env*.local
+
+# Datasets and heavy model files
+data/
+outputs/*.pth
+outputs/profile_crops/
+
+# OS/System files
+.DS_Store
+Thumbs.db
