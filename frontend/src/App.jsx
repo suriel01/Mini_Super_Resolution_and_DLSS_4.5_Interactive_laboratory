@@ -1,26 +1,22 @@
-import { useState } from 'react';
-import { Cpu, Zap, Eye, Clock, MonitorPlay, Target, Component, Search, Layers, ChevronLeft, ChevronRight, User, ChevronUp, ChevronDown } from 'lucide-react';
+import { useState, lazy, Suspense } from 'react';
+import { Cpu, Zap, Eye, Clock, MonitorPlay, Target, Component, Search, Layers, ChevronLeft, ChevronRight, User, ChevronUp, ChevronDown, Loader2 } from 'lucide-react';
 import './App.css';
 
-import IntroModule from './components/modules/0_IntroModule';
-import CpuGpuModule from './components/modules/0_5_CpuGpuModule';
-
-import EngineSDKModule from './components/modules/1_EngineSDKModule';
-import JitterModule from './components/modules/2_JitterModule';
-import MotionVectorsModule from './components/modules/3_MotionVectorsModule';
-import PathTracingModule from './components/modules/4_PathTracingModule';
-import RayReconstructionModule from './components/modules/5_RayReconstructionModule';
-import DlaaUpscalingModule from './components/modules/6_DlaaUpscalingModule';
-import TransformerModule from './components/modules/7_TransformerModule';
-import FrameGenerationModule from './components/modules/8_FrameGenerationModule';
-import ReflexLatencyModule from './components/modules/9_ReflexLatencyModule';
+// Lazy load modules for high performance & on-demand resource loading
+const IntroModule = lazy(() => import('./components/modules/0_IntroModule'));
+const CpuGpuModule = lazy(() => import('./components/modules/0_5_CpuGpuModule'));
+const EngineSDKModule = lazy(() => import('./components/modules/1_EngineSDKModule'));
+const PathTracingModule = lazy(() => import('./components/modules/4_PathTracingModule'));
+const RayReconstructionModule = lazy(() => import('./components/modules/5_RayReconstructionModule'));
+const DlaaUpscalingModule = lazy(() => import('./components/modules/6_DlaaUpscalingModule'));
+const TransformerModule = lazy(() => import('./components/modules/7_TransformerModule'));
+const FrameGenerationModule = lazy(() => import('./components/modules/8_FrameGenerationModule'));
+const ReflexLatencyModule = lazy(() => import('./components/modules/9_ReflexLatencyModule'));
 
 const PIPELINE_STAGES = [
   { id: '0_intro', name: 'Presentación', icon: User, component: IntroModule },
   { id: '0_5_cpugpu', name: 'Hardware: CPU vs GPU', icon: Cpu, component: CpuGpuModule },
   { id: '1_sdk', name: 'Motor Gráfico y SDK', icon: Component, component: EngineSDKModule },
-  { id: '2_jitter', name: 'Fluctuación Sub-Píxel', icon: Eye, component: JitterModule },
-  { id: '3_vectors', name: 'Vectores de Movimiento', icon: Target, component: MotionVectorsModule },
   { id: '4_pathtracing', name: 'Path Tracing', icon: Layers, component: PathTracingModule },
   { id: '5_rr', name: 'Ray Reconstruction', icon: MonitorPlay, component: RayReconstructionModule },
   { id: '6_dlaa', name: 'DLAA vs Upscaling', icon: Search, component: DlaaUpscalingModule },
@@ -28,6 +24,21 @@ const PIPELINE_STAGES = [
   { id: '8_mfg', name: 'Generación de Fotogramas', icon: Zap, component: FrameGenerationModule },
   { id: '9_reflex', name: 'Supresión de Latencia', icon: Clock, component: ReflexLatencyModule },
 ];
+
+function ModuleLoader() {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', width: '100%', gap: '15px' }}>
+      <Loader2 style={{ animation: 'spin 1s linear infinite', color: 'var(--nvidia-green)' }} size={48} />
+      <span style={{ fontSize: '1.2rem', color: '#d1d8e0', letterSpacing: '1px', fontWeight: 'bold' }}>Cargando Módulo...</span>
+      <style>{`
+        @keyframes spin {
+          from { transform: rotate(0deg); }
+          to { transform: rotate(360deg); }
+        }
+      `}</style>
+    </div>
+  );
+}
 
 function App() {
   const [currentStep, setCurrentStep] = useState(0);
@@ -77,7 +88,9 @@ function App() {
       {/* Main Content Area */}
       <div className="main-content">
         <div className="module-container">
-          <ActiveComponent />
+          <Suspense fallback={<ModuleLoader />}>
+            <ActiveComponent />
+          </Suspense>
         </div>
 
         {/* Navigation Controls */}

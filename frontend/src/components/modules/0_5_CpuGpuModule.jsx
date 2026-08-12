@@ -1,7 +1,145 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useMemo, Component, Suspense, useEffect } from 'react';
 import { Cpu, Monitor, Zap, Sun, BrainCircuit, Info, ChevronDown, CheckCircle2, CircuitBoard, Database, HardDrive, Plug, Fan, ArrowDownRight } from 'lucide-react';
 import { Canvas, useFrame } from '@react-three/fiber';
-import { OrbitControls, Html, Box, Cylinder, Environment } from '@react-three/drei';
+import { OrbitControls, Html, Box, Cylinder, Environment, useGLTF } from '@react-three/drei';
+import * as THREE from 'three';
+
+// --- BLENDER 3D MODEL CONFIGURATION & LOADER ---
+const MODEL_PATHS = {
+  motherboard: '/models/motherboard.glb',
+  gpu: '/models/gpu.glb',
+  cpu: '/models/cpu.glb',
+  ram: '/models/ram.glb',
+  storage: '/models/ssd.glb',
+  psu: '/models/psu.glb',
+  cooling: '/models/cooling.glb'
+};
+
+useGLTF.preload(MODEL_PATHS.motherboard);
+useGLTF.preload(MODEL_PATHS.gpu);
+useGLTF.preload(MODEL_PATHS.cpu);
+useGLTF.preload(MODEL_PATHS.ram);
+useGLTF.preload(MODEL_PATHS.storage);
+useGLTF.preload(MODEL_PATHS.psu);
+useGLTF.preload(MODEL_PATHS.cooling);
+
+class ModelErrorBoundary extends Component {
+  state = { hasError: false };
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  componentDidCatch(error) {
+    console.warn("GLTF Model load fallback triggered:", error);
+  }
+  render() {
+    if (this.state.hasError) {
+      return this.props.fallback;
+    }
+    return this.props.children;
+  }
+}
+
+const GLTFModelMesh = ({ modelPath, active, hovered, color, onClick, onPointerOver, onPointerOut }) => {
+  const { scene } = useGLTF(modelPath);
+
+  // Deep clone scene AND clone each material so instances have independent materials
+  const clonedScene = useMemo(() => {
+    try {
+      const c = scene.clone(true);
+      c.traverse((child) => {
+        if (child.isMesh && child.material) {
+          const materials = Array.isArray(child.material) ? child.material : [child.material];
+          const clonedMaterials = materials.map((mat) => {
+            if (!mat) return mat;
+            try {
+              const m = mat.clone();
+              if (m.emissive && typeof m.emissive.clone === 'function') {
+                m._origEmissive = m.emissive.clone();
+                m._origEmissiveIntensity = m.emissiveIntensity !== undefined ? m.emissiveIntensity : 0;
+              }
+              return m;
+            } catch (e) {
+              return mat;
+            }
+          });
+          child.material = Array.isArray(child.material) ? clonedMaterials : clonedMaterials[0];
+        }
+      });
+      return c;
+    } catch (e) {
+      return scene;
+    }
+  }, [scene]);
+
+  // Cache mesh materials array to prevent costly scene graph traversals every frame
+  const meshMaterials = useMemo(() => {
+    const mats = [];
+    if (clonedScene) {
+      clonedScene.traverse((child) => {
+        if (child.isMesh && child.material) {
+          const materials = Array.isArray(child.material) ? child.material : [child.material];
+          materials.forEach((mat) => {
+            if (mat && mat.emissive && typeof mat.emissive.set === 'function') mats.push(mat);
+          });
+        }
+      });
+    }
+    return mats;
+  }, [clonedScene]);
+
+  // Restore original material state when hover or active state ends
+  useEffect(() => {
+    if (!hovered && !active) {
+      meshMaterials.forEach((mat) => {
+        try {
+          if (mat.emissive && mat._origEmissive && typeof mat.emissive.copy === 'function') {
+            mat.emissive.copy(mat._origEmissive);
+            mat.emissiveIntensity = mat._origEmissiveIntensity !== undefined ? mat._origEmissiveIntensity : 0;
+          }
+        } catch (e) {}
+      });
+    }
+  }, [hovered, active, meshMaterials]);
+
+  // High-efficiency frame loop: 0% CPU cost when idle
+  useFrame(({ clock }) => {
+    if (!hovered && !active) return;
+
+    meshMaterials.forEach((mat) => {
+      try {
+        if (!mat || !mat.emissive || typeof mat.emissive.set !== 'function') return;
+        if (hovered) {
+          mat.emissive.set(color);
+          mat.emissiveIntensity = 0.5 + Math.sin(clock.elapsedTime * 10) * 0.5;
+        } else if (active) {
+          mat.emissive.set(color);
+          mat.emissiveIntensity = 0.8;
+        }
+      } catch (e) {}
+    });
+  });
+
+  return (
+    <primitive 
+      object={clonedScene}
+      onClick={onClick}
+      onPointerOver={onPointerOver}
+      onPointerOut={onPointerOut}
+    />
+  );
+};
+
+const SmartComponent = ({ modelPath, ...props }) => {
+  return (
+    <ModelErrorBoundary fallback={<group />}>
+      <Suspense fallback={null}>
+        <GLTFModelMesh modelPath={modelPath} {...props} />
+      </Suspense>
+    </ModelErrorBoundary>
+  );
+};
+
+
 
 // --- DIE MAP COMPONENTS (INTERACTIVE CHIP DIAGRAMS) ---
 
@@ -235,263 +373,6 @@ const GPUDieMap = () => {
   )
 }
 
-// --- 3D COMPONENTS ---
-
-const GPUComponent = ({ active, hovered, onClick, onPointerOver, onPointerOut }) => {
-  const color = '#76b900'; // NVIDIA Green
-  const isHighlighted = active || hovered;
-  const matRef = useRef();
-
-  useFrame(({ clock }) => {
-    if (matRef.current) {
-      if (hovered) matRef.current.emissiveIntensity = 0.5 + Math.sin(clock.elapsedTime * 10) * 0.5;
-      else matRef.current.emissiveIntensity = active ? 0.8 : 0;
-    }
-  });
-
-  return (
-    <group position={[0, 0.7, 1.5]} onClick={onClick} onPointerOver={onPointerOver} onPointerOut={onPointerOut}>
-      <Box args={[4.6, 0.1, 1.3]} position={[0, 0.4, 0]}>
-        <meshStandardMaterial color={isHighlighted ? color : '#222'} metalness={0.8} roughness={0.2} ref={matRef} emissive={isHighlighted ? color : '#000'} />
-      </Box>
-      <Box args={[4.5, 0.6, 1.2]} position={[0, 0.05, 0]}>
-        <meshStandardMaterial color="#2d3436" metalness={0.9} roughness={0.4} />
-      </Box>
-      {[...Array(22)].map((_, i) => (
-        <Box key={i} args={[0.05, 0.65, 1.25]} position={[-2.1 + i * 0.2, 0.05, 0]}>
-          <meshStandardMaterial color="#555" metalness={1} roughness={0.3} />
-        </Box>
-      ))}
-      <Box args={[4.5, 0.05, 1.1]} position={[0, -0.25, 0]}>
-        <meshStandardMaterial color="#111" />
-      </Box>
-      {[-1.3, 0, 1.3].map((x, i) => (
-        <FanBlade key={i} position={[x, -0.3, 0]} isHighlighted={isHighlighted} color={color} />
-      ))}
-    </group>
-  )
-}
-
-const FanBlade = ({ position, isHighlighted, color }) => {
-  const ref = useRef();
-  useFrame(() => {
-    if (ref.current) ref.current.rotation.y += 0.3;
-  });
-  return (
-    <group position={position} rotation={[Math.PI / 2, 0, 0]}>
-      <Cylinder args={[0.5, 0.5, 0.1, 32]}>
-        <meshStandardMaterial color="#111" metalness={0.8} />
-      </Cylinder>
-      <group ref={ref}>
-        <Box args={[0.9, 0.05, 0.15]}>
-          <meshStandardMaterial color={isHighlighted ? color : '#333'} emissive={isHighlighted ? color : '#000'} emissiveIntensity={0.5} />
-        </Box>
-        <Box args={[0.15, 0.05, 0.9]}>
-          <meshStandardMaterial color={isHighlighted ? color : '#333'} emissive={isHighlighted ? color : '#000'} emissiveIntensity={0.5} />
-        </Box>
-      </group>
-    </group>
-  )
-}
-
-const RAMComponent = ({ active, hovered, onClick, onPointerOver, onPointerOut }) => {
-  const isHighlighted = active || hovered;
-  const color = '#fd79a8';
-  const matRef = useRef();
-
-  useFrame(({ clock }) => {
-    if (matRef.current) {
-      if (hovered) matRef.current.emissiveIntensity = 0.5 + Math.sin(clock.elapsedTime * 12) * 0.5;
-      else matRef.current.emissiveIntensity = active ? 0.8 : 0;
-    }
-  });
-
-  return (
-    <group position={[1.2, 0.1, -1]} onClick={onClick} onPointerOver={onPointerOver} onPointerOut={onPointerOut}>
-      <Box args={[1.5, 0.1, 2.2]} position={[0.2, 0, 0]}>
-        <meshStandardMaterial color="#111" />
-      </Box>
-      {[-0.2, 0.2, 0.6].map((offset, i) => (
-        <group key={i} position={[offset, 0.4, 0]}>
-          <Box args={[0.1, 0.8, 1.8]}>
-            <meshStandardMaterial color={isHighlighted ? color : '#2d3436'} metalness={0.5} ref={i === 0 ? matRef : null} emissive={isHighlighted ? color : '#000'} />
-          </Box>
-          <Box args={[0.12, 0.1, 1.82]} position={[0, 0.4, 0]}>
-            <meshStandardMaterial color={isHighlighted ? color : '#555'} emissive={isHighlighted ? color : '#000'} emissiveIntensity={isHighlighted ? 1 : 0} />
-          </Box>
-        </group>
-      ))}
-    </group>
-  );
-}
-
-const MotherboardComponent = ({ active, hovered, onClick, onPointerOver, onPointerOut }) => {
-  const isHighlighted = active || hovered;
-  const color = '#a29bfe';
-  const matRef = useRef();
-
-  useFrame(({ clock }) => {
-    if (matRef.current) {
-      if (hovered) matRef.current.emissiveIntensity = 0.5 + Math.sin(clock.elapsedTime * 8) * 0.5;
-      else matRef.current.emissiveIntensity = active ? 0.6 : 0;
-    }
-  });
-
-  return (
-    <group onClick={onClick} onPointerOver={onPointerOver} onPointerOut={onPointerOut}>
-      <Box args={[6.5, 0.1, 6]}>
-        <meshStandardMaterial color={isHighlighted ? color : '#1e272e'} metalness={0.8} roughness={0.3} ref={matRef} emissive={isHighlighted ? color : '#000'} />
-      </Box>
-      <Box args={[2, 0.12, 2]} position={[-1, 0, -1]}>
-        <meshStandardMaterial color="#2f3640" />
-      </Box>
-      {[...Array(6)].map((_, i) => (
-        <Cylinder key={`cap-${i}`} args={[0.1, 0.1, 0.2, 16]} position={[-2.3, 0.1, -1.5 + i * 0.3]}>
-          <meshStandardMaterial color="#7f8fa6" metalness={0.8} />
-        </Cylinder>
-      ))}
-      {[...Array(6)].map((_, i) => (
-        <Box key={`vrm-${i}`} args={[0.2, 0.2, 0.2]} position={[-1 + i * 0.3, 0.15, -2.3]}>
-          <meshStandardMaterial color="#111" />
-        </Box>
-      ))}
-      <Box args={[1.2, 0.2, 1.2]} position={[2, 0.1, 1.5]}>
-        <meshStandardMaterial color="#2f3640" metalness={0.8} />
-      </Box>
-      <Box args={[4, 0.2, 0.2]} position={[0, 0.1, 1.5]}>
-        <meshStandardMaterial color="#353b48" />
-      </Box>
-      <Box args={[4, 0.2, 0.2]} position={[0, 0.1, 2.2]}>
-        <meshStandardMaterial color="#353b48" />
-      </Box>
-    </group>
-  );
-}
-
-const CPUComponent = ({ active, hovered, onClick, onPointerOver, onPointerOut }) => {
-  const isHighlighted = active || hovered;
-  const color = '#0984e3';
-  const matRef = useRef();
-
-  useFrame(({ clock }) => {
-    if (matRef.current) {
-      if (hovered) matRef.current.emissiveIntensity = 0.5 + Math.sin(clock.elapsedTime * 15) * 0.5;
-      else matRef.current.emissiveIntensity = active ? 0.8 : 0;
-    }
-  });
-
-  return (
-    <group position={[-1, 0.2, -1]} onClick={onClick} onPointerOver={onPointerOver} onPointerOut={onPointerOut}>
-      <Box args={[1.2, 0.05, 1.2]}>
-        <meshStandardMaterial color={isHighlighted ? color : '#dcdde1'} metalness={0.9} roughness={0.1} ref={matRef} emissive={isHighlighted ? color : '#000'} />
-      </Box>
-      <Box args={[1.0, 0.1, 1.0]} position={[0, 0.05, 0]}>
-        <meshStandardMaterial color={isHighlighted ? color : '#f5f6fa'} metalness={1} roughness={0.2} />
-      </Box>
-    </group>
-  );
-}
-
-const CoolingComponent = ({ active, hovered, onClick, onPointerOver, onPointerOut }) => {
-  const isHighlighted = active || hovered;
-  const color = '#81ecec';
-  const matRef = useRef();
-  const fanRef = useRef();
-
-  useFrame(({ clock }) => {
-    if (fanRef.current) fanRef.current.rotation.y -= 0.4;
-    if (matRef.current) {
-      if (hovered) matRef.current.emissiveIntensity = 0.5 + Math.sin(clock.elapsedTime * 10) * 0.5;
-      else matRef.current.emissiveIntensity = active ? 0.8 : 0;
-    }
-  });
-
-  return (
-    <group position={[-1, 0.6, -1]} onClick={onClick} onPointerOver={onPointerOver} onPointerOut={onPointerOut}>
-      <Box args={[1.4, 0.6, 1.4]} position={[0, 0, 0]}>
-        <meshStandardMaterial color="#2d3436" metalness={0.6} roughness={0.4} />
-      </Box>
-      <Cylinder args={[0.7, 0.7, 0.65, 32]}>
-        <meshStandardMaterial color={isHighlighted ? color : '#111'} ref={matRef} emissive={isHighlighted ? color : '#000'} transparent opacity={0.9} />
-      </Cylinder>
-      <group ref={fanRef} position={[0, 0.35, 0]}>
-        <Cylinder args={[0.2, 0.2, 0.1, 16]}>
-          <meshStandardMaterial color="#111" />
-        </Cylinder>
-        <Box args={[1.3, 0.05, 0.15]}><meshStandardMaterial color="#555" /></Box>
-        <Box args={[0.15, 0.05, 1.3]}><meshStandardMaterial color="#555" /></Box>
-      </group>
-    </group>
-  );
-}
-
-const StorageComponent = ({ active, hovered, onClick, onPointerOver, onPointerOut }) => {
-  const isHighlighted = active || hovered;
-  const color = '#00cec9';
-  const matRef = useRef();
-
-  useFrame(({ clock }) => {
-    if (matRef.current) {
-      if (hovered) matRef.current.emissiveIntensity = 0.5 + Math.sin(clock.elapsedTime * 10) * 0.5;
-      else matRef.current.emissiveIntensity = active ? 0.8 : 0;
-    }
-  });
-
-  return (
-    <group position={[-1.5, 0.15, 0.8]} onClick={onClick} onPointerOver={onPointerOver} onPointerOut={onPointerOut}>
-      <Box args={[0.6, 0.05, 1.6]}>
-        <meshStandardMaterial color={isHighlighted ? color : '#111'} ref={matRef} emissive={isHighlighted ? color : '#000'} />
-      </Box>
-      <Box args={[0.4, 0.08, 0.4]} position={[0, 0.05, -0.4]}>
-        <meshStandardMaterial color="#2f3640" />
-      </Box>
-      <Box args={[0.4, 0.08, 0.4]} position={[0, 0.05, 0.1]}>
-        <meshStandardMaterial color="#2f3640" />
-      </Box>
-      <Box args={[0.4, 0.08, 0.3]} position={[0, 0.05, 0.6]} metalness={0.8}>
-        <meshStandardMaterial color="#7f8fa6" />
-      </Box>
-    </group>
-  );
-}
-
-const PSUComponent = ({ active, hovered, onClick, onPointerOver, onPointerOut }) => {
-  const isHighlighted = active || hovered;
-  const color = '#ffeaa7';
-  const matRef = useRef();
-  const fanRef = useRef();
-
-  useFrame(({ clock }) => {
-    if (fanRef.current) fanRef.current.rotation.y += 0.15;
-    if (matRef.current) {
-      if (hovered) matRef.current.emissiveIntensity = 0.5 + Math.sin(clock.elapsedTime * 10) * 0.5;
-      else matRef.current.emissiveIntensity = active ? 0.8 : 0;
-    }
-  });
-
-  return (
-    <group position={[-2.5, 0.8, 2.2]} onClick={onClick} onPointerOver={onPointerOver} onPointerOut={onPointerOut}>
-      <Box args={[1.8, 1.5, 1.8]}>
-        <meshStandardMaterial color={isHighlighted ? color : '#111'} ref={matRef} emissive={isHighlighted ? color : '#000'} metalness={0.8} />
-      </Box>
-      <Cylinder args={[0.7, 0.7, 1.51, 32]} rotation={[Math.PI / 2, 0, 0]}>
-        <meshStandardMaterial color="#2d3436" wireframe />
-      </Cylinder>
-      <group rotation={[Math.PI / 2, 0, 0]} position={[0, 0, 0.7]} ref={fanRef}>
-        <Cylinder args={[0.15, 0.15, 0.1, 16]}><meshStandardMaterial color="#111" /></Cylinder>
-        <Box args={[1.2, 0.05, 0.15]}><meshStandardMaterial color="#555" /></Box>
-        <Box args={[0.15, 0.05, 1.2]}><meshStandardMaterial color="#555" /></Box>
-      </group>
-      <Cylinder args={[0.15, 0.15, 1.0, 16]} rotation={[0, 0, Math.PI / 2]} position={[1.4, -0.6, 0]}>
-        <meshStandardMaterial color="#222" />
-      </Cylinder>
-      <Cylinder args={[0.1, 0.1, 1.5, 16]} rotation={[0, 0, Math.PI / 3]} position={[1.4, -0.6, -1]}>
-        <meshStandardMaterial color="#222" />
-      </Cylinder>
-    </group>
-  );
-}
-
 // --- MAIN MODULE ---
 
 export default function CpuGpuModule() {
@@ -570,40 +451,47 @@ export default function CpuGpuModule() {
         </div>
 
         <div style={{ height: '550px', width: '100%', borderRadius: '16px', overflow: 'hidden', background: '#050508', border: '1px solid var(--panel-border)', position: 'relative', boxShadow: 'inset 0 0 50px rgba(0,0,0,0.8)' }}>
-          <Canvas camera={{ position: [0, 8, 8], fov: 45 }}>
+          <Canvas camera={{ position: [0, 8, 8], fov: 45 }} dpr={[1, 1.5]}>
             <color attach="background" args={['#050508']} />
             <ambientLight intensity={1.5} />
             <directionalLight position={[10, 15, 10]} intensity={2.5} castShadow />
             <Environment preset="city" />
-            <OrbitControls enableZoom={false} autoRotate={activePC === 'none' && hoveredPC === 'none'} autoRotateSpeed={0.8} maxPolarAngle={Math.PI / 2.1} />
+            <OrbitControls enableZoom={true} autoRotate={false} maxPolarAngle={Math.PI / 2.1} />
 
             <group position={[0, -0.5, 0]}>
-              <MotherboardComponent
-                active={activePC === 'motherboard'} hovered={hoveredPC === 'motherboard'}
+              <SmartComponent
+                modelPath={MODEL_PATHS.motherboard}
+                active={activePC === 'motherboard'} hovered={hoveredPC === 'motherboard'} color="#a29bfe"
                 onClick={(e) => handleClick(e, 'motherboard')} onPointerOver={(e) => { e.stopPropagation(); handlePointerOver('motherboard'); }} onPointerOut={handlePointerOut}
               />
-              <GPUComponent
-                active={activePC === 'gpu'} hovered={hoveredPC === 'gpu'}
+              <SmartComponent
+                modelPath={MODEL_PATHS.gpu}
+                active={activePC === 'gpu'} hovered={hoveredPC === 'gpu'} color="#76b900"
                 onClick={(e) => handleClick(e, 'gpu')} onPointerOver={(e) => { e.stopPropagation(); handlePointerOver('gpu'); }} onPointerOut={handlePointerOut}
               />
-              <CPUComponent
-                active={activePC === 'cpu'} hovered={hoveredPC === 'cpu'}
+              <SmartComponent
+                modelPath={MODEL_PATHS.cpu}
+                active={activePC === 'cpu'} hovered={hoveredPC === 'cpu'} color="#0984e3"
                 onClick={(e) => handleClick(e, 'cpu')} onPointerOver={(e) => { e.stopPropagation(); handlePointerOver('cpu'); }} onPointerOut={handlePointerOut}
               />
-              <RAMComponent
-                active={activePC === 'ram'} hovered={hoveredPC === 'ram'}
+              <SmartComponent
+                modelPath={MODEL_PATHS.ram}
+                active={activePC === 'ram'} hovered={hoveredPC === 'ram'} color="#fd79a8"
                 onClick={(e) => handleClick(e, 'ram')} onPointerOver={(e) => { e.stopPropagation(); handlePointerOver('ram'); }} onPointerOut={handlePointerOut}
               />
-              <StorageComponent
-                active={activePC === 'storage'} hovered={hoveredPC === 'storage'}
+              <SmartComponent
+                modelPath={MODEL_PATHS.storage}
+                active={activePC === 'storage'} hovered={hoveredPC === 'storage'} color="#00cec9"
                 onClick={(e) => handleClick(e, 'storage')} onPointerOver={(e) => { e.stopPropagation(); handlePointerOver('storage'); }} onPointerOut={handlePointerOut}
               />
-              <PSUComponent
-                active={activePC === 'psu'} hovered={hoveredPC === 'psu'}
+              <SmartComponent
+                modelPath={MODEL_PATHS.psu}
+                active={activePC === 'psu'} hovered={hoveredPC === 'psu'} color="#ffeaa7"
                 onClick={(e) => handleClick(e, 'psu')} onPointerOver={(e) => { e.stopPropagation(); handlePointerOver('psu'); }} onPointerOut={handlePointerOut}
               />
-              <CoolingComponent
-                active={activePC === 'cooling'} hovered={hoveredPC === 'cooling'}
+              <SmartComponent
+                modelPath={MODEL_PATHS.cooling}
+                active={activePC === 'cooling'} hovered={hoveredPC === 'cooling'} color="#81ecec"
                 onClick={(e) => handleClick(e, 'cooling')} onPointerOver={(e) => { e.stopPropagation(); handlePointerOver('cooling'); }} onPointerOut={handlePointerOut}
               />
             </group>
@@ -632,11 +520,35 @@ export default function CpuGpuModule() {
                       ×
                     </button>
                   </div>
-                  <p style={{ margin: 0, fontSize: '0.95rem', lineHeight: 1.5, color: '#d1d8e0' }}>{pcComponents[activePC].desc}</p>
+                  <p style={{ margin: 0, fontSize: '0.95rem', lineHeight: 1.5, color: '#d1d8e0' }}>
+                    {pcComponents[activePC].desc}
+                  </p>
                 </div>
               </Html>
             )}
           </Canvas>
+
+          {/* Camera Controls Instructions Overlay */}
+          <div style={{
+            position: 'absolute',
+            bottom: '15px',
+            right: '15px',
+            background: 'rgba(10, 10, 15, 0.8)',
+            color: '#d1d8e0',
+            padding: '8px 16px',
+            borderRadius: '20px',
+            border: '1px solid var(--panel-border)',
+            backdropFilter: 'blur(10px)',
+            fontSize: '0.85rem',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            pointerEvents: 'none',
+            boxShadow: '0 4px 15px rgba(0,0,0,0.5)',
+            zIndex: 10
+          }}>
+            <Info size={16} color="var(--nvidia-green)" /> Usa el mouse para rotar la cámara y la rueda para acercar/alejar la PC.
+          </div>
         </div>
       </div>
 

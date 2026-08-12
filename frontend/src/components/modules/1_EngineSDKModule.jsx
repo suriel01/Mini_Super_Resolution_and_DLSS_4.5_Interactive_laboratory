@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Database, Zap, Info, X, BookOpen, Box as BoxIcon, Move, Palette, CheckCircle2 } from 'lucide-react';
+import { Database, Zap, Info, X, BookOpen, Box as BoxIcon, Move, Palette, CheckCircle2, Cpu } from 'lucide-react';
 import { Canvas, useFrame } from '@react-three/fiber';
-import { OrbitControls, Text, Float, Box, Sphere, Plane, Cylinder } from '@react-three/drei';
+import { OrbitControls, Text, Float, Box, Sphere, Plane, Cylinder, PerspectiveCamera, Stars } from '@react-three/drei';
 
 // --- GENERADOR DE SONIDOS (Web Audio API) ---
 const playSound = (type) => {
@@ -45,7 +45,7 @@ const playSound = (type) => {
   }
 };
 
-// --- ESCENA 3D ---
+// --- ESCENA 3D (DRAG & DROP) ---
 function GameLevelScene({ connections }) {
   const movingPlatform = useRef();
   const rotatingObstacle = useRef();
@@ -110,11 +110,41 @@ function GameLevelScene({ connections }) {
         )}
         {connections.geometry && connections.motion && connections.color && (
           <Text position={[0, 3.5, 0]} fontSize={0.8} color="var(--nvidia-green)" anchorX="center" anchorY="middle" outlineWidth={0.02} outlineColor="#000">
-            ¡Escena Completa Lista Para Streamline!
+            ¡Escena Completa Lista Para DLSS!
           </Text>
         )}
       </Float>
     </group>
+  );
+}
+
+// --- ESCENA 3D (JITTER) ---
+function WireframeScene({ jitterEnabled }) {
+  const meshRef = useRef();
+
+  useFrame((state) => {
+    meshRef.current.rotation.x += 0.002;
+    meshRef.current.rotation.y += 0.002;
+
+    if (jitterEnabled) {
+      // Simulate Halton sequence sub-pixel jitter
+      const jitterX = (Math.random() - 0.5) * 4;
+      const jitterY = (Math.random() - 0.5) * 4;
+      state.camera.setViewOffset(
+        state.size.width, state.size.height,
+        jitterX, jitterY,
+        state.size.width, state.size.height
+      );
+    } else {
+      state.camera.clearViewOffset();
+    }
+  });
+
+  return (
+    <mesh ref={meshRef}>
+      <torusKnotGeometry args={[2, 0.4, 60, 12]} />
+      <meshBasicMaterial color="#76b900" wireframe={true} />
+    </mesh>
   );
 }
 
@@ -128,8 +158,9 @@ export default function EngineSDKModule() {
 
   const [draggedItem, setDraggedItem] = useState(null);
   const [isHoveringDrop, setIsHoveringDrop] = useState(false);
-  const [showInfo, setShowInfo] = useState(false);
   const [justDropped, setJustDropped] = useState(null);
+  
+  const [jitterEnabled, setJitterEnabled] = useState(false);
 
   const allConnected = connections.geometry && connections.motion && connections.color;
 
@@ -191,78 +222,111 @@ export default function EngineSDKModule() {
   ];
 
   return (
-    <div style={{ width: '100%', height: '100%', position: 'relative' }}>
-
-      {/* 3D Scene Area (Drop Zone a pantalla completa) */}
-      <div
-        onDrop={handleDrop}
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        style={{
-          position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', zIndex: 0,
-          background: isHoveringDrop ? 'rgba(255,255,255,0.05)' : 'transparent',
-          boxShadow: isHoveringDrop ? 'inset 0 0 50px rgba(118,185,0,0.5)' : 'none',
-          transition: 'all 0.3s'
-        }}
-      >
-        <Canvas camera={{ position: [0, 4, 10], fov: 50 }} shadows>
-          <ambientLight intensity={0.5} />
-          <directionalLight position={[10, 15, 10]} intensity={1.5} castShadow />
-          <pointLight position={[-10, -10, -5]} intensity={1} color="#00ffcc" />
-          <GameLevelScene connections={connections} />
-          <OrbitControls
-            enableZoom={true}
-            autoRotate={connections.motion && allConnected}
-            autoRotateSpeed={1.5}
-            maxPolarAngle={Math.PI / 2}
-          />
-        </Canvas>
+    <div style={{ width: '100%', height: '100%', overflowY: 'auto', padding: '40px 60px' }}>
+      
+      {/* HEADER SECTION */}
+      <div style={{ textAlign: 'center', marginBottom: '50px' }}>
+        <h2 style={{ fontSize: '3rem', color: '#fff', margin: 0, textShadow: '0 2px 10px rgba(0,0,0,0.5)' }}>El Motor Gráfico y sus Datos</h2>
+        <h3 style={{ color: 'var(--nvidia-green)', fontSize: '1.5rem', margin: '10px 0 20px 0' }}>El Punto de Partida para la IA</h3>
+        <p style={{ color: '#d1d8e0', fontSize: '1.2rem', maxWidth: '900px', margin: '0 auto', lineHeight: 1.6 }}>
+          El motor gráfico (como Unreal Engine o Unity) es el encargado de construir el mundo virtual. Sin embargo, para que DLSS pueda reconstruir una imagen fotorrealista a partir de baja resolución, necesita recibir "pistas" de lo que está sucediendo en la escena. Estos datos actúan como un "prompt" para la red neuronal.
+        </p>
       </div>
 
-      {/* Navbar Superior con Botones Draggable */}
-      <div style={{
-        position: 'absolute', top: '20px', left: '50%', transform: 'translateX(-50%)',
-        zIndex: 20, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px'
-      }}>
-        <div className="glassmorphism" style={{
-          padding: '1rem', borderRadius: '16px', display: 'flex', gap: '20px', alignItems: 'center',
-          boxShadow: '0 10px 30px rgba(0,0,0,0.5)'
-        }}>
-          <h3 style={{ margin: 0, color: '#fff', fontSize: '1.2rem', display: 'flex', alignItems: 'center', gap: '8px', borderRight: '1px solid rgba(255,255,255,0.2)', paddingRight: '20px' }}>
-            <Database size={24} color="var(--nvidia-green)" /> Motor Gráfico
-          </h3>
+      {/* DICCIONARIO TÉCNICO EXPLICADO */}
+      <div className="glassmorphism" style={{ padding: '30px', borderRadius: '16px', marginBottom: '40px' }}>
+        <h3 style={{ color: '#fff', display: 'flex', alignItems: 'center', gap: '10px', marginTop: 0 }}>
+          <Database size={24} color="var(--nvidia-green)" /> ¿Qué son estos datos y cómo llegan a DLSS?
+        </h3>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '20px', marginTop: '20px' }}>
+          <div style={{ background: 'rgba(0,0,0,0.3)', padding: '20px', borderRadius: '12px' }}>
+            <h4 style={{ color: '#fff', margin: '0 0 10px 0', display: 'flex', alignItems: 'center', gap: '8px' }}><BoxIcon size={18} color="#0984e3" /> Motor Gráfico</h4>
+            <p style={{ color: '#a0aabf', fontSize: '1rem', lineHeight: 1.5, margin: 0 }}>
+              Es el "cerebro" o la fundación de un videojuego. Programas gigantescos como Unreal Engine se encargan de calcular la gravedad, las colisiones y cargar los modelos 3D. Construyen la escena y extraen información clave en cada milisegundo.
+            </p>
+          </div>
+          <div style={{ background: 'rgba(0,0,0,0.3)', padding: '20px', borderRadius: '12px' }}>
+            <h4 style={{ color: '#fff', margin: '0 0 10px 0', display: 'flex', alignItems: 'center', gap: '8px' }}><Zap size={18} color="#fdcb6e" /> API y SDK (NVIDIA Streamline)</h4>
+            <p style={{ color: '#a0aabf', fontSize: '1rem', lineHeight: 1.5, margin: 0 }}>
+              NVIDIA creó un puente llamado Streamline. El Motor Gráfico simplemente inyecta aquí 4 cosas clave: <strong>Geometría, Movimiento, Color y Jitter Sub-píxel</strong>, y Streamline se encarga de enviárselos a los Tensor Cores (la IA) de la tarjeta gráfica.
+            </p>
+          </div>
+        </div>
+      </div>
 
-          <div style={{ display: 'flex', gap: '15px' }}>
-            {items.map(({ id, label, icon: Icon }) => {
-              const isConnected = connections[id];
-              const isDragging = draggedItem === id;
+      {/* SIMULACIÓN 1: DRAG AND DROP */}
+      <div style={{ marginBottom: '60px' }}>
+        <h3 style={{ fontSize: '2rem', color: '#fff', margin: '0 0 20px 0' }}>1. Construcción de la Escena (Geometría, Movimiento, Color)</h3>
+        <p style={{ color: '#d1d8e0', fontSize: '1.1rem', lineHeight: 1.6, marginBottom: '20px' }}>
+          Arrastra los tres primeros componentes al motor gráfico para ver cómo se forma la base de la escena que DLSS usará para comprender la imagen.
+        </p>
+        
+        {/* Navbar Superior con Botones Draggable */}
+        <div style={{ display: 'flex', justifyContent: 'center', gap: '15px', marginBottom: '20px' }}>
+          {items.map(({ id, label, icon: Icon }) => {
+            const isConnected = connections[id];
+            const isDragging = draggedItem === id;
 
+            return (
+              <div
+                key={id}
+                draggable={!isConnected}
+                onDragStart={(e) => handleDragStart(e, id)}
+                onDragEnd={handleDragEnd}
+                style={{
+                  padding: '12px 24px',
+                  background: isConnected ? 'rgba(255,255,255,0.05)' : `linear-gradient(135deg, ${colors[id]}40 0%, rgba(255,255,255,0.1) 100%)`,
+                  border: `1px solid ${isConnected ? 'rgba(255,255,255,0.1)' : colors[id]}`,
+                  borderRadius: '12px',
+                  color: isConnected ? 'var(--text-muted)' : '#fff',
+                  cursor: isConnected ? 'default' : 'grab',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                  transition: 'all 0.2s',
+                  opacity: isDragging ? 0.4 : 1,
+                  transform: isDragging ? 'scale(0.95)' : 'scale(1)',
+                  boxShadow: (!isConnected && !isDragging) ? `0 4px 15px ${colors[id]}40` : 'none',
+                  fontWeight: isConnected ? 'normal' : 'bold'
+                }}
+              >
+                <Icon size={20} color={isConnected ? 'var(--text-muted)' : colors[id]} />
+                {label}
+                {isConnected && <CheckCircle2 color="var(--nvidia-green)" size={20} />}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* 3D Scene Area */}
+        <div
+          onDrop={handleDrop}
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          style={{
+            height: '500px', width: '100%', borderRadius: '16px', overflow: 'hidden', background: '#050508', 
+            border: `2px solid ${isHoveringDrop ? 'var(--nvidia-green)' : 'var(--panel-border)'}`, 
+            position: 'relative', boxShadow: isHoveringDrop ? 'inset 0 0 50px rgba(118,185,0,0.3)' : 'inset 0 0 50px rgba(0,0,0,0.8)',
+            transition: 'all 0.3s'
+          }}
+        >
+          <Canvas camera={{ position: [0, 4, 10], fov: 50 }} shadows>
+            <ambientLight intensity={0.5} />
+            <directionalLight position={[10, 15, 10]} intensity={1.5} castShadow />
+            <pointLight position={[-10, -10, -5]} intensity={1} color="#00ffcc" />
+            <GameLevelScene connections={connections} />
+            <OrbitControls enableZoom={true} autoRotate={connections.motion && allConnected} autoRotateSpeed={1.5} maxPolarAngle={Math.PI / 2} />
+          </Canvas>
+
+          {/* Textos descriptivos flotantes */}
+          <div style={{ position: 'absolute', bottom: '20px', left: '0', width: '100%', display: 'flex', gap: '15px', justifyContent: 'center', pointerEvents: 'none' }}>
+            {items.map(({ id }) => {
+              if (!connections[id]) return null;
               return (
-                <div
-                  key={id}
-                  draggable={!isConnected}
-                  onDragStart={(e) => handleDragStart(e, id)}
-                  onDragEnd={handleDragEnd}
-                  style={{
-                    padding: '10px 20px',
-                    background: isConnected ? 'rgba(255,255,255,0.02)' : `linear-gradient(135deg, ${colors[id]}40 0%, rgba(255,255,255,0.1) 100%)`,
-                    border: `1px solid ${isConnected ? 'rgba(255,255,255,0.1)' : colors[id]}`,
-                    borderRadius: '8px',
-                    color: isConnected ? 'var(--text-muted)' : '#fff',
-                    cursor: isConnected ? 'default' : 'grab',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '10px',
-                    transition: 'all 0.2s',
-                    opacity: isDragging ? 0.4 : 1,
-                    transform: isDragging ? 'scale(0.95)' : 'scale(1)',
-                    boxShadow: (!isConnected && !isDragging) ? `0 4px 15px ${colors[id]}40` : 'none',
-                    fontWeight: isConnected ? 'normal' : 'bold'
-                  }}
-                >
-                  <Icon size={18} color={isConnected ? 'var(--text-muted)' : colors[id]} />
-                  {label}
-                  {isConnected && <CheckCircle2 color="var(--nvidia-green)" size={18} />}
+                <div key={id} className="glassmorphism" style={{ padding: '12px 20px', borderRadius: '12px', borderBottom: `3px solid ${colors[id]}`, background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(10px)', maxWidth: '300px', animation: 'fadeInUp 0.5s ease-out' }}>
+                  <p style={{ margin: 0, fontSize: '0.9rem', color: '#d1d8e0', lineHeight: 1.4 }}>
+                    <strong style={{ color: colors[id] }}>{explanations[id].split(':')[0]}:</strong> {explanations[id].split(':')[1]}
+                  </p>
                 </div>
               );
             })}
@@ -270,84 +334,38 @@ export default function EngineSDKModule() {
         </div>
       </div>
 
-      {/* Textos descriptivos de componentes procesados (Abajo) */}
-      <div style={{ position: 'absolute', bottom: '120px', left: '50%', transform: 'translateX(-50%)', zIndex: 10, display: 'flex', gap: '15px', flexWrap: 'wrap', justifyContent: 'center', width: '80%' }}>
-        {items.map(({ id }) => {
-          if (!connections[id]) return null;
-          return (
-            <div key={id} className="glassmorphism" style={{ padding: '12px 20px', borderRadius: '12px', borderBottom: `3px solid ${colors[id]}`, animation: 'fadeInUp 0.5s ease-out', background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(10px)', maxWidth: '300px' }}>
-              <p style={{ margin: 0, fontSize: '0.9rem', color: '#d1d8e0', lineHeight: 1.4 }}>
-                <strong style={{ color: colors[id] }}>{explanations[id].split(':')[0]}:</strong> {explanations[id].split(':')[1]}
-              </p>
-            </div>
-          );
-        })}
-      </div>
+      {/* SIMULACIÓN 2: JITTER */}
+      <div>
+        <h3 style={{ fontSize: '2rem', color: '#fff', margin: '0 0 20px 0' }}>2. El Ingrediente Mágico: Jitter Sub-píxel</h3>
+        <p style={{ color: '#d1d8e0', fontSize: '1.1rem', lineHeight: 1.6, marginBottom: '20px' }}>
+          Además de la geometría, el motor gráfico hace algo crucial: la <strong>fluctuación (jitter)</strong>. Mueve la cámara fotograma a fotograma de forma microscópica. Esto le da a DLSS "diferentes perspectivas" de un mismo píxel en el tiempo, permitiéndole recolectar información temporal para generar detalles que ni siquiera existen en un solo fotograma de baja resolución.
+        </p>
 
-      {/* Botón de Información Súper Visible */}
-      <div style={{ position: 'absolute', top: '25px', left: '25px', zIndex: 20 }}>
-        <button
-          onClick={() => setShowInfo(true)}
-          style={{
-            background: 'linear-gradient(135deg, var(--nvidia-green) 0%, #008f11 100%)',
-            border: 'none',
-            borderRadius: '8px',
-            padding: '12px 24px',
-            color: '#fff',
-            fontWeight: 'bold',
-            fontSize: '1rem',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '10px',
-            cursor: 'pointer',
-            boxShadow: '0 4px 15px rgba(118, 185, 0, 0.4)',
-            transition: 'transform 0.2s',
-          }}
-          onMouseOver={(e) => e.currentTarget.style.transform = 'scale(1.05)'}
-          onMouseOut={(e) => e.currentTarget.style.transform = 'scale(1)'}
-        >
-          <BookOpen size={20} /> Diccionario Técnico
-        </button>
-      </div>
+        <div style={{ height: '500px', width: '100%', borderRadius: '16px', overflow: 'hidden', border: '1px solid var(--panel-border)', position: 'relative', boxShadow: 'inset 0 0 50px rgba(0,0,0,0.8)' }}>
+          <Canvas dpr={jitterEnabled ? window.devicePixelRatio : 0.3} gl={{ antialias: false }}>
+            <PerspectiveCamera makeDefault position={[0, 0, 7]} />
+            <color attach="background" args={['#050810']} />
+            <Stars radius={100} depth={50} count={5000} factor={4} saturation={0} />
+            <WireframeScene jitterEnabled={jitterEnabled} />
+            <OrbitControls enableZoom={true} autoRotate={true} autoRotateSpeed={0.5} />
+          </Canvas>
 
-      {/* Modal de Información Enriquecido */}
-      {showInfo && (
-        <div style={{
-          position: 'absolute', top: 0, left: 0, width: '100%', height: '100%',
-          background: 'rgba(0,0,0,0.85)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', backdropFilter: 'blur(8px)'
-        }}>
-          <div className="glassmorphism" style={{ width: '800px', maxHeight: '80%', overflowY: 'auto', padding: '3rem', borderRadius: '16px', position: 'relative' }}>
-            <button onClick={() => setShowInfo(false)} style={{ position: 'absolute', top: '20px', right: '20px', background: 'rgba(255,255,255,0.1)', border: 'none', borderRadius: '50%', width: '40px', height: '40px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', cursor: 'pointer', transition: '0.2s' }} onMouseOver={e => e.currentTarget.style.background = 'rgba(255,255,255,0.2)'} onMouseOut={e => e.currentTarget.style.background = 'rgba(255,255,255,0.1)'}>
-              <X size={24} />
-            </button>
-            <h2 style={{ color: 'var(--nvidia-green)', fontSize: '2rem', marginTop: 0, display: 'flex', alignItems: 'center', gap: '15px' }}>
-              <Database size={32} /> Diccionario Técnico
-            </h2>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', color: '#e0e0e0', fontSize: '1.1rem', lineHeight: 1.6 }}>
-              <div>
-                <h3 style={{ color: '#fff', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '8px' }}>¿Qué es un Motor Gráfico?</h3>
-                <p>Es el "cerebro" o la fundación de un videojuego. Programas gigantescos como <strong>Unreal Engine</strong>, <strong>Unity 3D</strong> o <strong>Godot</strong> se encargan de calcular la gravedad, las colisiones, cargar los modelos 3D y procesar las luces. Son los que construyen la escena que ves en pantalla antes de mandarla al monitor.</p>
-              </div>
-
-              <div>
-                <h3 style={{ color: '#fff', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '8px' }}>¿Qué es una API?</h3>
-                <p>Significa <em>Application Programming Interface</em>. Imagínala como un <strong>"mesero"</strong> en un restaurante. Tú (el juego) le pides la comida (una función gráfica) al mesero (la API), y el mesero va a la cocina (la tarjeta de video) para traértela. Es el traductor que permite que dos programas diferentes hablen entre sí.</p>
-              </div>
-
-              <div>
-                <h3 style={{ color: '#fff', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '8px' }}>¿Qué es un SDK?</h3>
-                <p>Significa <em>Software Development Kit</em>. Es como una <strong>caja de herramientas completa</strong> (que incluye APIs, código de ejemplo, guías y herramientas) que una empresa le da a los programadores para que puedan crear cosas específicas. NVIDIA le da su SDK a los creadores de juegos para que puedan integrar DLSS fácilmente.</p>
-              </div>
-
-              <div>
-                <h3 style={{ color: 'var(--nvidia-green)', borderBottom: '1px solid rgba(118, 185, 0, 0.3)', paddingBottom: '8px' }}>NVIDIA Streamline</h3>
-                <p>Antes, integrar todas las tecnologías de IA en los juegos era un dolor de cabeza. Streamline es el puente (API) definitivo creado por NVIDIA. El Motor Gráfico simplemente inyecta aquí 3 cosas clave (Geometría, Movimiento y Color), y Streamline se encarga de enviárselos a los Tensor Cores de la tarjeta gráfica para ejecutar DLSS.</p>
-              </div>
-            </div>
+          <div className="glassmorphism" style={{ position: 'absolute', bottom: '2rem', right: '2rem', width: '350px', padding: '25px', borderRadius: '16px' }}>
+            <h3 style={{ margin: '0 0 15px 0', color: '#fff', fontSize: '1.3rem' }}>Laboratorio de Fluctuación</h3>
+            <p style={{ marginBottom: '20px', fontSize: '1rem', color: '#a0aabf', lineHeight: 1.5 }}>
+              La "Cámara Muerta" dibuja geometría estática y fuertemente pixelada (aliasing). Al activar el <strong>Jitter Temporal</strong>, 
+              la cámara tiembla de forma sub-milimétrica. La red neuronal absorbe ese temblor para promediarlo en una imagen nítida de alta resolución.
+            </p>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '15px', cursor: 'pointer', color: '#fff', fontWeight: 'bold' }}>
+              <input type="checkbox" checked={jitterEnabled} onChange={(e) => setJitterEnabled(e.target.checked)} style={{ transform: 'scale(1.5)' }} />
+              <span style={{ color: jitterEnabled ? 'var(--nvidia-green)' : '#ff7675' }}>
+                {jitterEnabled ? "Jitter Temporal ACTIVADO" : "Cámara Muerta (Aliasing)"}
+              </span>
+            </label>
           </div>
         </div>
-      )}
+      </div>
+
     </div>
   );
 }
